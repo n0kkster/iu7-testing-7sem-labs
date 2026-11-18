@@ -314,3 +314,5 @@ coveragereport/
 
 .frontend
 .htpasswd
+
+*.csv

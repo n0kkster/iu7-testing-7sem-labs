@@ -124,6 +124,21 @@ benchmark: docker-benchmark-build docker-benchmark-run
 	@echo "=== Построение графиков ==="
 	python scripts/plot-bench.py
 
+load-test-rampup:
+	./scripts/run_load_test.sh scenarios/scenario_a_rampup.js rampup 0.0
+
+load-test-spike:
+	./scripts/run_load_test.sh scenarios/scenario_b_spike.js spike 0.0
+
+load-test-soak-clean:
+	./scripts/run_load_test.sh scenarios/scenario_c_soak.js soak_clean 0.0
+
+load-test-soak-err10:
+	./scripts/run_load_test.sh scenarios/scenario_c_soak.js soak_err10 0.10
+
+load-test-soak-err20:
+	./scripts/run_load_test.sh scenarios/scenario_c_soak.js soak_err20 0.20
+
 clean:
 	-rm -rf $(RESULTS_DIR)
 	-rm -rf $(REPORT_DIR)

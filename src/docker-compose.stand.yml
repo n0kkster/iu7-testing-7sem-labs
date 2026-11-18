@@ -1,7 +1,14 @@
 services:
   stand-postgres:
     image: postgres:17-alpine
+    deploy:
+      resources:
+        limits:
+          memory: 2048M
+        reservations:
+          memory: 1024M
     container_name: analyzer-stand-postgres
+    cpuset: "6"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: stand_password
@@ -12,7 +19,14 @@ services:
 
   stand-neo4j:
     image: neo4j:latest
+    deploy:
+      resources:
+        limits:
+          memory: 2048M
+        reservations:
+          memory: 1024M
     container_name: analyzer-stand-neo4j
+    cpuset: "8"
     environment:
       NEO4J_AUTH: "none"
       NEO4J_PLUGINS: '["apoc"]'
@@ -41,6 +55,13 @@ services:
       context: .
       dockerfile: Analyzer.Api/Dockerfile
     container_name: analyzer-stand-api
+    cpuset: "4,5"
+    deploy:
+      resources:
+        limits:
+          memory: 2048M
+        reservations:
+          memory: 1024M
     environment:
       ASPNETCORE_ENVIRONMENT: Testing
       DatabaseProvider: Postgres
