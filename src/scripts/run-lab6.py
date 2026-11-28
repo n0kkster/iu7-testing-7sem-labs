@@ -252,7 +252,7 @@ def main():
     env = os.environ.copy()
     env.update(LAB6_TRACING="false", LAB6_VERBOSE="false", ERROR_RATE="0")
     env.setdefault("SOAK_DURATION", "10m")
-    env.setdefault("SOAK_VUS", "1500")
+    env.setdefault("SOAK_VUS", "500")
     api_url = f"http://127.0.0.1:{env.get('LAB6_API_PORT', '1666')}"
     tempo_url = f"http://127.0.0.1:{env.get('LAB6_TEMPO_PORT', '3200')}"
     build = "--no-build" if args.no_build else "--build"

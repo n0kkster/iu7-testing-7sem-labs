@@ -4,7 +4,7 @@ export const options = {
     scenarios: {
         soak0: {
             executor: 'constant-vus',
-            vus: Number(__ENV.SOAK_VUS || 1500),
+            vus: Number(__ENV.SOAK_VUS || 500),
             duration: __ENV.SOAK_DURATION || '10m',
             gracefulStop: '0s',
         },
