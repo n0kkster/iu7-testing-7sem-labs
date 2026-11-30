@@ -1,4 +1,3 @@
-using System.Net.Mime;
 
 namespace Analyzer.Application.Interfaces.Providers;
 

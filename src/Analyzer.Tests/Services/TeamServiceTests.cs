@@ -5,7 +5,6 @@ using Analyzer.Domain.Enums;
 using Analyzer.Shared.DTO.Common;
 using Analyzer.Tests.Common.Mothers;
 using Moq;
-using Xunit;
 
 namespace Analyzer.Tests.Services;
 

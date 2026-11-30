@@ -8,7 +8,7 @@ using Analyzer.Domain.Enums;
 
 public class AnalysisService(IGraphRepository repository) : IAnalysisService
 {
-    readonly IGraphRepository _repository = repository;
+    private readonly IGraphRepository _repository = repository;
 
     public async Task<IReadOnlyCollection<Guid>> GetImpactedComponentsAsync(Guid failedComponentId)
     {

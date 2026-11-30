@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 using MudBlazor;
-using Serilog;
 
 using Analyzer.Shared.DTO.Common;
 using Analyzer.Domain.Enums;

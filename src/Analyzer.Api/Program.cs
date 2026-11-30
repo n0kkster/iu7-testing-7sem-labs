@@ -246,41 +246,7 @@ try
     // ============================================================================
     // 🔐 7. MIDDLEWARE PIPELINE
     // ============================================================================
-    app.UseExceptionHandler();
-
-    if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
-    {
-        app.UseSwagger();
-        app.UseSwaggerUI(options =>
-        {
-            options.SwaggerEndpoint("/swagger/v1/swagger.json", "FaultAnalyzer API v1");
-            options.SwaggerEndpoint("/swagger/v2/swagger.json", "FaultAnalyzer API v2");
-            options.RoutePrefix = string.Empty;
-        });
-    }
-
-    app.UseHttpsRedirection();
-
-    // Применяем политику CORS
-    app.UseCors("BlazorClientPolicy");
-
-    app.UseAuthentication();
-    app.UseAuthorization();
-
-    app.MapHealthChecks("/api/health/live", new HealthCheckOptions
-    {
-        Predicate = _ => false
-    });
-
-    app.MapHealthChecks("/api/health/ready", new HealthCheckOptions
-    {
-        Predicate = _ => true 
-    });
-
-    app.UseOpenTelemetryPrometheusScrapingEndpoint();
-
-    // Маппинг контроллеров
-    app.MapControllers();
+    ConfigurePipeline(app);
 
     // ============================================================================
     // 8. Инициализация первого админа, если база пуста
@@ -309,4 +275,44 @@ finally
     Log.CloseAndFlush();
 }
 
-public partial class Program { }
+public partial class Program
+{
+    private static void ConfigurePipeline(WebApplication app)
+    {
+        app.UseExceptionHandler();
+
+        if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
+        {
+            app.UseSwagger();
+            app.UseSwaggerUI(options =>
+            {
+                options.SwaggerEndpoint("/swagger/v1/swagger.json", "FaultAnalyzer API v1");
+                options.SwaggerEndpoint("/swagger/v2/swagger.json", "FaultAnalyzer API v2");
+                options.RoutePrefix = string.Empty;
+            });
+        }
+
+        app.UseHttpsRedirection();
+
+        // Применяем политику CORS
+        app.UseCors("BlazorClientPolicy");
+
+        app.UseAuthentication();
+        app.UseAuthorization();
+
+        app.MapHealthChecks("/api/health/live", new HealthCheckOptions
+        {
+            Predicate = _ => false
+        });
+
+        app.MapHealthChecks("/api/health/ready", new HealthCheckOptions
+        {
+            Predicate = _ => true
+        });
+
+        app.UseOpenTelemetryPrometheusScrapingEndpoint();
+
+        // Маппинг контроллеров
+        app.MapControllers();
+    }
+}

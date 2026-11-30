@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 [Route("api/v1/teams")]
 public class TeamsController(ITeamService teamService) : ControllerBase
 {
-    readonly ITeamService _teamService = teamService;
+    private readonly ITeamService _teamService = teamService;
 
     [Authorize(Roles = "Admin")]
     [HttpGet]

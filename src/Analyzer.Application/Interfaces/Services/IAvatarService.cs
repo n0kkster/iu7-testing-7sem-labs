@@ -5,9 +5,9 @@ namespace Analyzer.Application.Interfaces.Services;
 
 public interface IAvatarService
 {
-    public Task<Guid> UploadNewAvatarAsync(Guid userId, Stream fileStream);
-    public Task<IReadOnlyCollection<AvatarDto>> GetAvatarHistoryAsync(Guid userId);
-    public Task<Avatar?> GetAvatarFileAsync(Guid avatarId);
-    public Task DeleteAvatarAsync(Guid userId, Guid avatarId);
+    Task<Guid> UploadNewAvatarAsync(Guid userId, Stream fileStream);
+    Task<IReadOnlyCollection<AvatarDto>> GetAvatarHistoryAsync(Guid userId);
+    Task<Avatar?> GetAvatarFileAsync(Guid avatarId);
+    Task DeleteAvatarAsync(Guid userId, Guid avatarId);
 }
 

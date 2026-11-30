@@ -20,51 +20,7 @@ public class ErrorHandler(ISnackbar snackbar, NavigationManager navManager) : De
 
             if (!response.IsSuccessStatusCode)
             {
-                if (response.Content is not null)
-                    await response.Content.LoadIntoBufferAsync();
-
-                string errorMessage;
-
-                if (response.StatusCode == HttpStatusCode.Unauthorized) // 401
-                {
-                    errorMessage = "Сессия истекла или вы не авторизованы. Пожалуйста, войдите заново.";
-                    navManager.NavigateTo($"login", forceLoad: true);
-                }
-                else if (response.StatusCode == HttpStatusCode.Forbidden) // 403
-                {
-                    errorMessage = "У вас нет прав для выполнения этой операции.";
-                }
-                else
-                {
-                    var mediaType = response.Content?.Headers.ContentType?.MediaType;
-                    
-                    if (mediaType is not null && 
-                        (mediaType.Contains("application/json") || mediaType.Contains("problem+json")))
-                    {
-                        try
-                        {
-                            var errorContent = await response.Content!
-                                .ReadFromJsonAsync<HttpErrorResponse>(cancellationToken: cancellationToken);
-                            
-                            errorMessage = 
-                                errorContent?.Detail ?? 
-                                errorContent?.Title ?? 
-                                $"Ошибка сервера: {response.StatusCode}";
-                        }
-                        catch (JsonException ex)
-                        {
-                            Log.Error(ex, "Ошибка парсинга ответа.");
-                            errorMessage = $"Ошибка сервера: {response.StatusCode}";
-                        }
-                    }
-                    else
-                    {
-                        var rawContent = await response.Content!.ReadAsStringAsync(cancellationToken);
-                        errorMessage = string.IsNullOrWhiteSpace(rawContent) 
-                            ? $"Ошибка сервера: {(int)response.StatusCode}" 
-                            : $"Ошибка {(int)response.StatusCode}: {rawContent}";
-                    }
-                }
+                var errorMessage = await GetErrorMessageAsync(response, cancellationToken);
 
                 snackbar.Add(errorMessage, Severity.Error, config =>
                 {
@@ -85,6 +41,46 @@ public class ErrorHandler(ISnackbar snackbar, NavigationManager navManager) : De
         {
             Log.Error(ex, "Неизвестная ошибка");
             throw;
+        }
+    }
+
+    private async Task<string> GetErrorMessageAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.Content is not null)
+            await response.Content.LoadIntoBufferAsync();
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            navManager.NavigateTo("login", forceLoad: true);
+            return "Сессия истекла или вы не авторизованы. Пожалуйста, войдите заново.";
+        }
+
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+            return "У вас нет прав для выполнения этой операции.";
+
+        var mediaType = response.Content?.Headers.ContentType?.MediaType;
+        if (mediaType is not null && (mediaType.Contains("application/json") || mediaType.Contains("problem+json")))
+            return await ReadJsonErrorAsync(response, cancellationToken);
+
+        var rawContent = await response.Content!.ReadAsStringAsync(cancellationToken);
+        return string.IsNullOrWhiteSpace(rawContent)
+            ? $"Ошибка сервера: {(int)response.StatusCode}"
+            : $"Ошибка {(int)response.StatusCode}: {rawContent}";
+    }
+
+    private static async Task<string> ReadJsonErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var fallbackMessage = $"Ошибка сервера: {response.StatusCode}";
+        try
+        {
+            var errorContent = await response.Content!
+                .ReadFromJsonAsync<HttpErrorResponse>(cancellationToken: cancellationToken);
+            return errorContent?.Detail ?? errorContent?.Title ?? fallbackMessage;
+        }
+        catch (JsonException ex)
+        {
+            Log.Error(ex, "Ошибка парсинга ответа.");
+            return fallbackMessage;
         }
     }
 }

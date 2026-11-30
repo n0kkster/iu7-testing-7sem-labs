@@ -14,7 +14,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 
 using Analyzer.Shared.DTO.Common;
-using Analyzer.Shared.DTO.V1;
 using Analyzer.Domain.Enums;
 using Analyzer.Client.Models;
 using Analyzer.Client.Components.Dialogs;
@@ -227,58 +226,62 @@ public partial class Home : ComponentBase, IDisposable
 
     private async void OnLinkTargetAttached(BaseLinkModel baseLink)
     {
-        if (baseLink is BlazorLinkModel linkModel)
+        if (baseLink is not BlazorLinkModel linkModel)
+            return;
+
+        baseLink.TargetAttached -= OnLinkTargetAttached;
+
+        if (linkModel.Source.Model is not PortModel sourcePort
+            || linkModel.Target.Model is not PortModel targetPort)
         {
-            baseLink.TargetAttached -= OnLinkTargetAttached;
-
-            if (linkModel.Source.Model is not PortModel sourcePort
-                || linkModel.Target.Model is not PortModel targetPort)
-            {
-                Snackbar.Add("Ошибка создания связи! Источник или приемник не является портом!", Severity.Error);
-                Diagram?.Links.Remove(linkModel);
-                return;
-            }
-
-            var sourceId = sourcePort.GetParent<ComponentModel>().ComponentId;
-            var targetId = targetPort.GetParent<ComponentModel>().ComponentId;
-
-            var options = new DialogOptions
-            {
-                CloseOnEscapeKey = true,
-                MaxWidth = MaxWidth.Small,
-                FullWidth = true,
-            };
-
-            var dialog = await DialogService.ShowAsync<LinkConfigDialog>("Настройка связи", options);
-            var result = await dialog.Result;
-
-            if ((!result?.Canceled ?? false) && result!.Data is LinkConfigDialog.LinkConfigResult config)
-            {
-                var linkDto = new CreateLinkDto(sourceId, targetId, config.Severity, config.Protocol);
-                var response = await Http.PostAsJsonAsync("api/v2/links/", linkDto);
-                var createdLinkGuid = await response.Content.ReadFromJsonAsync<Guid>();
-
-                Diagram?.Links.Remove(linkModel);
-
-                var smartLink = new LinkModel(sourcePort, targetPort)
-                {
-                    LinkId = createdLinkGuid,
-                    Severity = config.Severity,
-                    Protocol = config.Protocol,
-                    PathGenerator = new SmoothPathGenerator(),
-                    Router = new NormalRouter()
-                };
-
-                UpdateDynamicPorts(smartLink);
-
-                ApplyLinkStyles(smartLink, config.Severity, config.Protocol);
-                Diagram?.Links.Add(smartLink);
-            }
-            else
-            {
-                Diagram?.Links.Remove(linkModel);
-            }
+            Snackbar.Add("Ошибка создания связи! Источник или приемник не является портом!", Severity.Error);
+            Diagram?.Links.Remove(linkModel);
+            return;
         }
+
+        var sourceId = sourcePort.GetParent<ComponentModel>().ComponentId;
+        var targetId = targetPort.GetParent<ComponentModel>().ComponentId;
+
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+        };
+
+        var dialog = await DialogService.ShowAsync<LinkConfigDialog>("Настройка связи", options);
+        var result = await dialog.Result;
+
+        if (result is not { Canceled: false, Data: LinkConfigDialog.LinkConfigResult config })
+        {
+            Diagram?.Links.Remove(linkModel);
+            return;
+        }
+
+        var linkDto = new CreateLinkDto(sourceId, targetId, config.Severity, config.Protocol);
+        await ReplaceDraftLinkAsync(linkModel, sourcePort, targetPort, linkDto);
+    }
+
+    private async Task ReplaceDraftLinkAsync(
+        BlazorLinkModel draft, PortModel sourcePort, PortModel targetPort, CreateLinkDto linkDto)
+    {
+        var response = await Http.PostAsJsonAsync("api/v2/links/", linkDto);
+        var createdLinkGuid = await response.Content.ReadFromJsonAsync<Guid>();
+
+        Diagram?.Links.Remove(draft);
+
+        var link = new LinkModel(sourcePort, targetPort)
+        {
+            LinkId = createdLinkGuid,
+            Severity = linkDto.Severity,
+            Protocol = linkDto.Protocol,
+            PathGenerator = new SmoothPathGenerator(),
+            Router = new NormalRouter()
+        };
+
+        UpdateDynamicPorts(link);
+        ApplyLinkStyles(link, linkDto.Severity, linkDto.Protocol);
+        Diagram?.Links.Add(link);
     }
 
     private async Task OpenAddComponentDialog()
@@ -399,6 +402,24 @@ public partial class Home : ComponentBase, IDisposable
         if (nodes.Count < 2)
             return;
 
+        var pos = CalculateLayout(nodes, links);
+
+        foreach (var node in nodes)
+            node.SetPosition(pos[node.ComponentId].X, pos[node.ComponentId].Y);
+
+        Diagram.Refresh();
+
+        foreach (var link in Diagram.Links)
+        {
+            if (link is LinkModel linkModel)
+                UpdateDynamicPorts(linkModel);
+        }
+
+        Snackbar.Add("Раскладка применена", Severity.Success);
+    }
+
+    private static Dictionary<Guid, PointD> CalculateLayout(List<ComponentModel> nodes, List<LinkModel> links)
+    {
         double oldCenterX = nodes.Average(n => n.Position.X);
         double oldCenterY = nodes.Average(n => n.Position.Y);
 
@@ -419,136 +440,167 @@ public partial class Home : ComponentBase, IDisposable
 
         var connectedNodes = nodes.Where(n => degree[n.ComponentId] > 0).ToList();
         var isolatedNodes = nodes.Where(n => degree[n.ComponentId] == 0).ToList();
-
         var pos = nodes.ToDictionary(n => n.ComponentId, n => new PointD(n.Position.X, n.Position.Y));
 
-        if (connectedNodes.Any())
+        if (connectedNodes.Count > 0)
         {
-            int iterations = 300;
-            double aspectX = 3.0;
-            double aspectY = 1.0;
-            double k = 100.0;
-            double t = 500.0;
-            double tailForce = 5.0;
-
-            var disp = connectedNodes.ToDictionary(n => n.ComponentId, n => new PointD(0, 0));
-
-            for (int i = 0; i < iterations; i++)
-            {
-                foreach (var node in connectedNodes)
-                    disp[node.ComponentId] = new PointD(0, 0);
-
-                // Отталкивание
-                for (int v = 0; v < connectedNodes.Count; v++)
-                {
-                    for (int u = 0; u < connectedNodes.Count; u++)
-                    {
-                        if (v == u) continue;
-
-                        var idV = connectedNodes[v].ComponentId;
-                        var idU = connectedNodes[u].ComponentId;
-
-                        double dx = (pos[idV].X - pos[idU].X) / aspectX;
-                        double dy = (pos[idV].Y - pos[idU].Y) / aspectY;
-                        double distance = Math.Max(Math.Sqrt(dx * dx + dy * dy), 0.1);
-
-                        double force = k * k / distance;
-                        disp[idV].X += dx / distance * force * aspectX;
-                        disp[idV].Y += dy / distance * force * aspectY;
-                    }
-                }
-
-                // Притяжение
-                foreach (var (source, target) in edges)
-                {
-                    double dx = (pos[source].X - pos[target].X) / aspectX;
-                    double dy = (pos[source].Y - pos[target].Y) / aspectY;
-                    double distance = Math.Max(Math.Sqrt(dx * dx + dy * dy), 0.1);
-
-                    double force = distance * distance / k;
-
-                    if (degree[source] == 1 || degree[target] == 1)
-                        force *= tailForce;
-
-                    double dxForce = dx / distance * force * aspectX;
-                    double dyForce = dy / distance * force * aspectY;
-
-                    disp[source].X -= dxForce;
-                    disp[source].Y -= dyForce;
-                    disp[target].X += dxForce;
-                    disp[target].Y += dyForce;
-                }
-
-                // Гравитация (чтобы не разлетались отдельные куски графа)
-                double cx = connectedNodes.Average(n => pos[n.ComponentId].X);
-                double cy = connectedNodes.Average(n => pos[n.ComponentId].Y);
-                foreach (var node in connectedNodes)
-                {
-                    var id = node.ComponentId;
-                    disp[id].X += (cx - pos[id].X) * 0.05;
-                    disp[id].Y += (cy - pos[id].Y) * 0.05;
-                }
-
-                // Применение
-                foreach (var node in connectedNodes)
-                {
-                    var id = node.ComponentId;
-                    double dx = disp[id].X;
-                    double dy = disp[id].Y;
-                    double distance = Math.Max(Math.Sqrt(dx * dx + dy * dy), 0.1);
-
-                    pos[id].X += dx / distance * Math.Min(distance, t);
-                    pos[id].Y += dy / distance * Math.Min(distance, t);
-                }
-
-                t *= 0.95;
-            }
-
-            // Поворот, если граф вертикальный
-            double minX = connectedNodes.Min(n => pos[n.ComponentId].X);
-            double maxX = connectedNodes.Max(n => pos[n.ComponentId].X);
-            double minY = connectedNodes.Min(n => pos[n.ComponentId].Y);
-            double maxY = connectedNodes.Max(n => pos[n.ComponentId].Y);
-
-            if ((maxY - minY) > (maxX - minX))
-            {
-                foreach (var node in connectedNodes)
-                {
-                    var id = node.ComponentId;
-                    double tempX = pos[id].X;
-                    pos[id].X = pos[id].Y;
-                    pos[id].Y = -tempX;
-                }
-            }
+            ApplyLayoutForces(connectedNodes, edges, degree, pos);
+            RotateLayoutIfVertical(connectedNodes, pos);
+            CenterLayout(connectedNodes, pos, oldCenterX, oldCenterY);
         }
 
+        PlaceIsolatedNodes(isolatedNodes, connectedNodes, pos, oldCenterX, oldCenterY);
+        return pos;
+    }
+
+    private const double LayoutAspectX = 3.0;
+    private const double LayoutAspectY = 1.0;
+    private const double LayoutSpacing = 100.0;
+
+    private static void ApplyLayoutForces(List<ComponentModel> connectedNodes,
+        List<(Guid Source, Guid Target)> edges, Dictionary<Guid, int> degree, Dictionary<Guid, PointD> pos)
+    {
+        const int iterations = 300;
+        double t = 500.0;
+
+        var disp = connectedNodes.ToDictionary(n => n.ComponentId, n => new PointD(0, 0));
+
+        for (int i = 0; i < iterations; i++)
+        {
+            foreach (var node in connectedNodes)
+                disp[node.ComponentId] = new PointD(0, 0);
+
+            ApplyRepulsion(connectedNodes, pos, disp);
+            ApplyAttraction(edges, degree, pos, disp);
+
+            // Гравитация (чтобы не разлетались отдельные куски графа)
+            double cx = connectedNodes.Average(n => pos[n.ComponentId].X);
+            double cy = connectedNodes.Average(n => pos[n.ComponentId].Y);
+            foreach (var node in connectedNodes)
+            {
+                var id = node.ComponentId;
+                disp[id].X += (cx - pos[id].X) * 0.05;
+                disp[id].Y += (cy - pos[id].Y) * 0.05;
+            }
+
+            // Применение
+            foreach (var node in connectedNodes)
+            {
+                var id = node.ComponentId;
+                double dx = disp[id].X;
+                double dy = disp[id].Y;
+                double distance = Math.Max(Math.Sqrt(dx * dx + dy * dy), 0.1);
+
+                pos[id].X += dx / distance * Math.Min(distance, t);
+                pos[id].Y += dy / distance * Math.Min(distance, t);
+            }
+
+            t *= 0.95;
+        }
+    }
+
+    private static void ApplyRepulsion(List<ComponentModel> connectedNodes,
+        Dictionary<Guid, PointD> pos, Dictionary<Guid, PointD> disp)
+    {
+        // Отталкивание
+        for (int v = 0; v < connectedNodes.Count; v++)
+        {
+            for (int u = 0; u < connectedNodes.Count; u++)
+            {
+                if (v == u) continue;
+
+                var idV = connectedNodes[v].ComponentId;
+                var idU = connectedNodes[u].ComponentId;
+
+                double dx = (pos[idV].X - pos[idU].X) / LayoutAspectX;
+                double dy = (pos[idV].Y - pos[idU].Y) / LayoutAspectY;
+                double distance = Math.Max(Math.Sqrt(dx * dx + dy * dy), 0.1);
+
+                double force = LayoutSpacing * LayoutSpacing / distance;
+                disp[idV].X += dx / distance * force * LayoutAspectX;
+                disp[idV].Y += dy / distance * force * LayoutAspectY;
+            }
+        }
+    }
+
+    private static void ApplyAttraction(List<(Guid Source, Guid Target)> edges, Dictionary<Guid, int> degree,
+        Dictionary<Guid, PointD> pos, Dictionary<Guid, PointD> disp)
+    {
+        const double tailForce = 5.0;
+
+        // Притяжение
+        foreach (var (source, target) in edges)
+        {
+            double dx = (pos[source].X - pos[target].X) / LayoutAspectX;
+            double dy = (pos[source].Y - pos[target].Y) / LayoutAspectY;
+            double distance = Math.Max(Math.Sqrt(dx * dx + dy * dy), 0.1);
+
+            double force = distance * distance / LayoutSpacing;
+
+            if (degree[source] == 1 || degree[target] == 1)
+                force *= tailForce;
+
+            double dxForce = dx / distance * force * LayoutAspectX;
+            double dyForce = dy / distance * force * LayoutAspectY;
+
+            disp[source].X -= dxForce;
+            disp[source].Y -= dyForce;
+            disp[target].X += dxForce;
+            disp[target].Y += dyForce;
+        }
+    }
+
+    private static void RotateLayoutIfVertical(List<ComponentModel> connectedNodes, Dictionary<Guid, PointD> pos)
+    {
+        // Поворот, если граф вертикальный
+        double minX = connectedNodes.Min(n => pos[n.ComponentId].X);
+        double maxX = connectedNodes.Max(n => pos[n.ComponentId].X);
+        double minY = connectedNodes.Min(n => pos[n.ComponentId].Y);
+        double maxY = connectedNodes.Max(n => pos[n.ComponentId].Y);
+
+        if ((maxY - minY) > (maxX - minX))
+        {
+            foreach (var node in connectedNodes)
+            {
+                var id = node.ComponentId;
+                double tempX = pos[id].X;
+                pos[id].X = pos[id].Y;
+                pos[id].Y = -tempX;
+            }
+        }
+    }
+
+    private static void CenterLayout(List<ComponentModel> connectedNodes, Dictionary<Guid, PointD> pos,
+        double oldCenterX, double oldCenterY)
+    {
         double scaleX = 1.2;
         double scaleY = 1.5;
 
-        if (connectedNodes.Any())
+        double minX = connectedNodes.Min(n => pos[n.ComponentId].X);
+        double minY = connectedNodes.Min(n => pos[n.ComponentId].Y);
+
+        foreach (var node in connectedNodes)
         {
-            double minX = connectedNodes.Min(n => pos[n.ComponentId].X);
-            double minY = connectedNodes.Min(n => pos[n.ComponentId].Y);
-
-            foreach (var node in connectedNodes)
-            {
-                pos[node.ComponentId].X = (pos[node.ComponentId].X - minX) * scaleX;
-                pos[node.ComponentId].Y = (pos[node.ComponentId].Y - minY) * scaleY;
-            }
-
-            double newCenterX = connectedNodes.Average(n => pos[n.ComponentId].X);
-            double newCenterY = connectedNodes.Average(n => pos[n.ComponentId].Y);
-
-            double offsetX = oldCenterX - newCenterX;
-            double offsetY = oldCenterY - newCenterY;
-
-            foreach (var node in connectedNodes)
-            {
-                pos[node.ComponentId].X += offsetX;
-                pos[node.ComponentId].Y += offsetY;
-            }
+            pos[node.ComponentId].X = (pos[node.ComponentId].X - minX) * scaleX;
+            pos[node.ComponentId].Y = (pos[node.ComponentId].Y - minY) * scaleY;
         }
 
+        double newCenterX = connectedNodes.Average(n => pos[n.ComponentId].X);
+        double newCenterY = connectedNodes.Average(n => pos[n.ComponentId].Y);
+
+        double offsetX = oldCenterX - newCenterX;
+        double offsetY = oldCenterY - newCenterY;
+
+        foreach (var node in connectedNodes)
+        {
+            pos[node.ComponentId].X += offsetX;
+            pos[node.ComponentId].Y += offsetY;
+        }
+    }
+
+    private static void PlaceIsolatedNodes(List<ComponentModel> isolatedNodes, List<ComponentModel> connectedNodes,
+        Dictionary<Guid, PointD> pos, double oldCenterX, double oldCenterY)
+    {
         if (isolatedNodes.Any())
         {
             double bottomY = connectedNodes.Any()
@@ -566,19 +618,6 @@ public partial class Home : ComponentBase, IDisposable
                 pos[id].Y = bottomY;
             }
         }
-
-        foreach (var node in nodes)
-            node.SetPosition(pos[node.ComponentId].X, pos[node.ComponentId].Y);
-
-        Diagram.Refresh();
-
-        foreach (var link in Diagram.Links)
-        {
-            if (link is LinkModel linkModel)
-                UpdateDynamicPorts(linkModel);
-        }
-
-        Snackbar.Add("Раскладка применена", Severity.Success);
     }
 
     // ===================================
@@ -667,31 +706,7 @@ public partial class Home : ComponentBase, IDisposable
             }
 
             _isAnalysisMode = true;
-            var allNodesInCycles = cycles.SelectMany(x => x).ToHashSet();
-
-            foreach (var node in Diagram!.Nodes.OfType<ComponentModel>())
-            {
-                node.IsDimmed = !allNodesInCycles.Contains(node.ComponentId);
-                node.Refresh();
-            }
-
-            foreach (var link in Diagram.Links.OfType<LinkModel>())
-            {
-                var sId = (link.Source.Model as PortModel)?.GetParent<ComponentModel>().ComponentId ?? Guid.Empty;
-                var tId = (link.Target.Model as PortModel)?.GetParent<ComponentModel>().ComponentId ?? Guid.Empty;
-
-                if (cycles.Any(c => c.Contains(sId) && c.Contains(tId)))
-                {
-                    link.Color = "#9c27b0";
-                    link.Width = 4;
-                    link.IsDimmed = false;
-                }
-                else
-                {
-                    link.IsDimmed = true;
-                }
-                link.Refresh();
-            }
+            HighlightCycles(cycles);
 
             Snackbar.Add($"Найдено {cycles.Count} циклов в системе", Severity.Warning);
         }
@@ -702,6 +717,35 @@ public partial class Home : ComponentBase, IDisposable
         finally 
         { 
             _isLoadingGraph = false; 
+        }
+    }
+
+    private void HighlightCycles(IReadOnlyCollection<IReadOnlyCollection<Guid>> cycles)
+    {
+        var allNodesInCycles = cycles.SelectMany(x => x).ToHashSet();
+
+        foreach (var node in Diagram!.Nodes.OfType<ComponentModel>())
+        {
+            node.IsDimmed = !allNodesInCycles.Contains(node.ComponentId);
+            node.Refresh();
+        }
+
+        foreach (var link in Diagram.Links.OfType<LinkModel>())
+        {
+            var sId = (link.Source.Model as PortModel)?.GetParent<ComponentModel>().ComponentId ?? Guid.Empty;
+            var tId = (link.Target.Model as PortModel)?.GetParent<ComponentModel>().ComponentId ?? Guid.Empty;
+
+            if (cycles.Any(c => c.Contains(sId) && c.Contains(tId)))
+            {
+                link.Color = "#9c27b0";
+                link.Width = 4;
+                link.IsDimmed = false;
+            }
+            else
+            {
+                link.IsDimmed = true;
+            }
+            link.Refresh();
         }
     }
 

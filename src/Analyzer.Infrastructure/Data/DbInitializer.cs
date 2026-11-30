@@ -1,10 +1,8 @@
 using Analyzer.Application.Interfaces.Repositories;
 using Analyzer.Domain.Entities;
-using Analyzer.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Serilog;
 
 namespace Analyzer.Infrastructure.Data;

@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 [Route("api/v1/components")]
 public class ComponentController(IGraphService graphService) : ControllerBase
 {
-    readonly IGraphService _graphService = graphService;
+    private readonly IGraphService _graphService = graphService;
 
     [HttpGet]
     public async Task<IActionResult> GetAllComponentsBySystemId([FromQuery] Guid systemId)

@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup Condition="'$(Lab7Analysis)' == 'true'">
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Lab7MetricsReportDirectory)' == ''">
+    <WarningsAsErrors>$(WarningsAsErrors);CA1502</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Lab7MetricsReportDirectory)' == ''">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)CodeMetricsConfig.txt" />
+  </ItemGroup>
+
+  <!-- Collect every method score from the same analyzer as the build gate. -->
+  <PropertyGroup Condition="'$(Lab7MetricsReportDirectory)' != ''">
+    <ErrorLog>$(Lab7MetricsReportDirectory)/$(MSBuildProjectName).sarif,version=2.1</ErrorLog>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Lab7MetricsReportDirectory)' != ''">
+    <AdditionalFiles Include="$(Lab7MetricsReportDirectory)/CodeMetricsConfig.txt" />
+  </ItemGroup>
+</Project>

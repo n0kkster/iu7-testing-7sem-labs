@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+snapshot=$(mktemp -d)
+trap 'rm -rf -- "$snapshot"' EXIT
+
+# Check exactly what Git will commit, including partially staged files.
+git -C "$root" checkout-index --all --prefix="$snapshot/"
+if [[ ! -f "$snapshot/src/scripts/check-lab7.sh" ]]; then
+    echo "Stage src/scripts/check-lab7.sh to enable the lab 7 checks for this commit." >&2
+    exit 1
+fi
+bash "$snapshot/src/scripts/check-lab7.sh"

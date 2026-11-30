@@ -3,7 +3,7 @@ REPORT_DIR = coveragereport
 RESULTS_DIR = TestResults
 SEED ?= $(shell od -An -N4 -tu4 /dev/urandom | tr -d ' ')
 
-.PHONY: test test-random report clean test-offline help
+.PHONY: test test-random report clean test-offline help check-lab7 install-git-hooks
 
 help:
 	@echo "Доступные команды:"
@@ -11,7 +11,15 @@ help:
 	@echo "  make test-random  - Запуск тестов в случайном порядке (опционально: SEED=12345)"
 	@echo "  make report       - Запуск тестов, генерация HTML-отчета и открытие в браузере"
 	@echo "  make test-offline - Запуск тестов без интернета"
+	@echo "  make check-lab7   - Проверка стиля C# и сложности"
+	@echo "  make install-git-hooks - Подключение pre-commit"
 	@echo "  make clean        - Очистка сгенерированных отчетов, логов и файлов покрытия"
+
+check-lab7:
+	bash scripts/check-lab7.sh
+
+install-git-hooks:
+	git config --local core.hooksPath src/.githooks
 
 test:
 	dotnet test $(TEST_PROJECT) \

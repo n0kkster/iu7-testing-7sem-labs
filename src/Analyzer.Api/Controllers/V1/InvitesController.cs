@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 [Route("api/v1/invites")]
 public class InvitesController(IInviteService inviteService) : ControllerBase
 {
-    readonly IInviteService _inviteService = inviteService;
+    private readonly IInviteService _inviteService = inviteService;
 
     [HttpPost]
     public async Task<IActionResult> GenerateInvite([FromBody] GenerateInviteDto dto)

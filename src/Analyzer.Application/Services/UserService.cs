@@ -133,17 +133,7 @@ public class UserService(
         var newEmail = string.IsNullOrWhiteSpace(dto.Email) ? user.Email : dto.Email;
         var newAvatarId = dto.AvatarId ?? user.AvatarId;
 
-        if (!string.Equals(user.Username, newUsername, StringComparison.OrdinalIgnoreCase))
-        {
-            if (await _userRepository.ExistsByUsernameAsync(newUsername))
-                throw new InvalidOperationException("Это имя пользователя уже используется другим пользователем.");
-        }
-
-        if (!string.Equals(user.Email, newEmail, StringComparison.OrdinalIgnoreCase))
-        {
-            if (await _userRepository.ExistsByEmailAsync(newEmail))
-                throw new InvalidOperationException("Данная почта уже используется другим пользователем.");
-        }
+        await EnsureUsernameAndEmailAvailableAsync(user, newUsername, newEmail);
 
         if (dto.AvatarId is not null && dto.AvatarId != user.AvatarId)
         {
@@ -155,23 +145,40 @@ public class UserService(
         user.UpdateProfile(newUsername, newEmail, newAvatarId);
 
         if (!string.IsNullOrWhiteSpace(dto.NewPassword))
-        {
-            if (string.IsNullOrWhiteSpace(dto.OldPassword))
-                throw new ArgumentException("Для смены пароля необходимо указать старый пароль.");
-
-            if (!BCrypt.Net.BCrypt.EnhancedVerify(dto.OldPassword, user.PasswordHash))
-                throw new InvalidOperationException("Текущий пароль указан неверно.");
-
-            if (dto.NewPassword.Length < 8)
-                throw new ArgumentException("Пароль должен содержать не менее 8 символов.");
-
-            string newHash = BCrypt.Net.BCrypt.EnhancedHashPassword(dto.NewPassword);
-            user.ChangePassword(newHash);
-        }
+            ChangePassword(user, dto.OldPassword, dto.NewPassword);
 
         await _userRepository.UpdateAsync(user);
 
         return MapToDto(user);
+    }
+
+    private async Task EnsureUsernameAndEmailAvailableAsync(User user, string username, string email)
+    {
+        if (!string.Equals(user.Username, username, StringComparison.OrdinalIgnoreCase)
+            && await _userRepository.ExistsByUsernameAsync(username))
+        {
+            throw new InvalidOperationException("Это имя пользователя уже используется другим пользователем.");
+        }
+
+        if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase)
+            && await _userRepository.ExistsByEmailAsync(email))
+        {
+            throw new InvalidOperationException("Данная почта уже используется другим пользователем.");
+        }
+    }
+
+    private static void ChangePassword(User user, string? oldPassword, string newPassword)
+    {
+        if (string.IsNullOrWhiteSpace(oldPassword))
+            throw new ArgumentException("Для смены пароля необходимо указать старый пароль.");
+
+        if (!BCrypt.Net.BCrypt.EnhancedVerify(oldPassword, user.PasswordHash))
+            throw new InvalidOperationException("Текущий пароль указан неверно.");
+
+        if (newPassword.Length < 8)
+            throw new ArgumentException("Пароль должен содержать не менее 8 символов.");
+
+        user.ChangePassword(BCrypt.Net.BCrypt.EnhancedHashPassword(newPassword));
     }
 
     public async Task<LoginResultDto> AuthenticateAsync(LoginDto dto)
