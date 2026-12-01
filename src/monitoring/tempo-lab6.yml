@@ -1,0 +1,22 @@
+server:
+  http_listen_port: 3200
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+ingester:
+  trace_idle_period: 3s
+  flush_check_period: 1s
+overrides:
+  defaults:
+    ingestion:
+      max_traces_per_user: 30000
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
