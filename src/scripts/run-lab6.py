@@ -250,7 +250,7 @@ def main():
     os.chdir(ROOT)
 
     env = os.environ.copy()
-    env.update(LAB6_TRACING="false", LAB6_VERBOSE="false", ERROR_RATE="0")
+    env.update(LAB6_TRACING="false", LAB6_VERBOSE="false", ERROR_RATE="0", LAB6_MEASURED="0")
     env.setdefault("SOAK_DURATION", "10m")
     env.setdefault("SOAK_VUS", "500")
     api_url = f"http://127.0.0.1:{env.get('LAB6_API_PORT', '1666')}"
@@ -288,7 +288,7 @@ def main():
             }
             trace_id = uuid4().hex
             traceparent = f"00-{trace_id}-{uuid4().hex[:16]}-01"
-            result = sample_k6(directory, {**env, "LAB6_TRACEPARENT": traceparent}, containers)
+            result = sample_k6(directory, {**env, "LAB6_TRACEPARENT": traceparent, "LAB6_MEASURED": "1"}, containers)
             try:
                 result["trace"] = check_trace(directory, trace_id, tracing, tempo_url)
             except (OSError, ValueError, RuntimeError) as error:

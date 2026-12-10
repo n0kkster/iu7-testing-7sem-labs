@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Text;
 using Analyzer.Api.Middlewares;
 using Analyzer.Application.Interfaces.Providers;
@@ -10,6 +11,7 @@ using Analyzer.Infrastructure.Providers;
 using Analyzer.Api.HealthChecks;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -35,6 +37,7 @@ var configuration = new ConfigurationBuilder()
     .Build();
 
 var tracingEnabled = configuration.GetValue<bool>("Observability:TracingEnabled");
+var lab6Mode = GetLab6Mode(configuration, tracingEnabled);
 Log.Logger = CreateLogger(configuration);
 
 try
@@ -124,7 +127,7 @@ try
         .AddCheck<PostgresHealthCheck>("Postgres")
         .AddCheck<Neo4jHealthCheck>("Neo4j");
 
-    ConfigureTelemetry(builder.Services, tracingEnabled);
+    ConfigureTelemetry(builder.Services, tracingEnabled, lab6Mode is not null);
 
     // ============================================================================
     // 🔐 4. АУТЕНТИФИКАЦИЯ И БЕЗОПАСНОСТЬ
@@ -243,7 +246,7 @@ try
     // ============================================================================
     // 🔐 7. MIDDLEWARE PIPELINE
     // ============================================================================
-    ConfigurePipeline(app);
+    ConfigurePipeline(app, lab6Mode);
 
     // ============================================================================
     // 8. Инициализация первого админа, если база пуста
@@ -274,6 +277,23 @@ finally
 
 public partial class Program
 {
+    private const string Lab6MeterName = "Analyzer.Lab6";
+
+    private static string? GetLab6Mode(IConfiguration configuration, bool tracingEnabled)
+    {
+        if (!configuration.GetValue<bool>("Observability:Lab6Metrics"))
+            return null;
+
+        var verboseLogging = configuration.GetValue<bool>("Observability:VerboseLogging");
+        return (tracingEnabled, verboseLogging) switch
+        {
+            (true, true) => "tracing-verbose",
+            (true, false) => "tracing",
+            (false, true) => "verbose",
+            _ => "baseline"
+        };
+    }
+
     private static Serilog.ILogger CreateLogger(IConfiguration configuration)
     {
         var verboseLogging = configuration.GetValue<bool>("Observability:VerboseLogging");
@@ -287,12 +307,21 @@ public partial class Program
         return logger.CreateLogger();
     }
 
-    private static void ConfigureTelemetry(IServiceCollection services, bool tracingEnabled)
+    private static void ConfigureTelemetry(IServiceCollection services, bool tracingEnabled, bool lab6Metrics)
     {
         var telemetry = services.AddOpenTelemetry()
             .WithMetrics(metrics =>
             {
                 metrics.AddAspNetCoreInstrumentation();
+                if (lab6Metrics)
+                {
+                    metrics.AddMeter(Lab6MeterName);
+                    metrics.AddView("http.server.request.duration", new ExplicitBucketHistogramConfiguration
+                    {
+                        Boundaries = [0.0005, 0.001, 0.002, 0.003, 0.004, 0.005, 0.0075, 0.01,
+                            0.015, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
+                    });
+                }
                 metrics.AddPrometheusExporter();
             });
         if (tracingEnabled)
@@ -310,8 +339,25 @@ public partial class Program
         }
     }
 
-    private static void ConfigurePipeline(WebApplication app)
+    private static void ConfigurePipeline(WebApplication app, string? lab6Mode)
     {
+        if (lab6Mode is not null)
+        {
+            var meter = app.Services.GetRequiredService<IMeterFactory>().Create(Lab6MeterName);
+            meter.CreateObservableGauge("lab6.api.working_set",
+                () => new Measurement<long>(Environment.WorkingSet, new KeyValuePair<string, object?>("lab6.mode", lab6Mode)),
+                unit: "By", description: "Resident memory of the API process on the lab stand.");
+
+            app.Use((HttpContext context, RequestDelegate next) =>
+            {
+                if (context.Request.Headers["X-Lab6-Phase"] == "measure")
+                {
+                    context.Features.Get<IHttpMetricsTagsFeature>()?.Tags.Add(new("lab6.mode", lab6Mode));
+                }
+                return next(context);
+            });
+        }
+
         app.UseExceptionHandler();
 
         if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))

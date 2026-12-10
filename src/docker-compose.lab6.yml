@@ -16,6 +16,7 @@ services:
       AdminSettings__Password: ${LAB6_ADMIN_PASSWORD:-AdminSecret123!}
       Observability__TracingEnabled: ${LAB6_TRACING:-false}
       Observability__VerboseLogging: ${LAB6_VERBOSE:-false}
+      Observability__Lab6Metrics: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
     ports:
@@ -79,6 +80,8 @@ services:
     image: grafana/grafana:latest
     volumes:
       - ./monitoring/grafana-lab6.yml:/etc/grafana/provisioning/datasources/lab6.yml:ro
+      - ./monitoring/grafana-dashboards-lab6.yml:/etc/grafana/provisioning/dashboards/lab6.yml:ro
+      - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro
     ports:
       - "127.0.0.1:${LAB6_GRAFANA_PORT:-3006}:3000"
     depends_on:

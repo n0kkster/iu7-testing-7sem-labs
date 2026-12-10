@@ -24,6 +24,9 @@ function executeUserJourney(token, errorRate, traceparent) {
         'Content-Type': 'application/json',
         'Authorization': isErrorIteration ? 'Bearer INVALID_EXPIRED_TOKEN' : `Bearer ${token}`
     };
+    if (__ENV.LAB6_MEASURED === '1') {
+        headers['X-Lab6-Phase'] = 'measure';
+    }
 
     const systemsRes = http.get(`${context.apiUrl}/api/v2/systems?teamId=${context.teamId}`, {
         headers: headers,
