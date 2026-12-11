@@ -1,7 +1,9 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-const context = JSON.parse(open('../../results/load_context.json'));
+const context = JSON.parse(open(__ENV.LAB4_CONTEXT || '../../results/load_context.json'));
+
+export const apiUrl = context.apiUrl;
 
 export function getRandomUser() {
     const idx = Math.floor(Math.random() * context.users.length);

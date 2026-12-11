@@ -5,6 +5,24 @@ SEED ?= $(shell od -An -N4 -tu4 /dev/urandom | tr -d ' ')
 
 .PHONY: test test-random report clean test-offline help lab6 check-lab7 install-git-hooks
 
+LAB8_MODE ?= mock
+LAB8_WIREMOCK_PORT ?= 1680
+LAB8_PROMETHEUS_PORT ?= 1690
+LAB8_GRAFANA_PORT ?= 3008
+LAB8_COMPOSE = docker compose -p analyzer-lab8-$(LAB8_MODE) -f docker-compose.lab8.yml
+ifeq ($(LAB8_MODE),mock)
+LAB8_API_PORT ?= 1688
+LAB8_COMPOSE += -f docker-compose.lab8.mock.yml
+else
+LAB8_API_PORT ?= 1689
+endif
+LAB8_PORTS = LAB8_API_PORT=$(LAB8_API_PORT) LAB8_WIREMOCK_PORT=$(LAB8_WIREMOCK_PORT) \
+             LAB8_PROMETHEUS_PORT=$(LAB8_PROMETHEUS_PORT) LAB8_GRAFANA_PORT=$(LAB8_GRAFANA_PORT)
+LAB8_API_URL = http://127.0.0.1:$(LAB8_API_PORT)
+LAB8_WIREMOCK_URL = http://127.0.0.1:$(LAB8_WIREMOCK_PORT)
+
+.PHONY: lab8-up lab8-down lab8-e2e lab8-load lab8-mode
+
 help:
 	@echo "Доступные команды:"
 	@echo "  make test         - Запуск тестов с выводом покрытия в консоль"
@@ -15,9 +33,29 @@ help:
 	@echo "  make install-git-hooks - Подключение pre-commit"
 	@echo "  make clean        - Очистка сгенерированных отчетов, логов и файлов покрытия"
 	@echo "  make lab6         - Четыре прогона soak0 и отчёт по трассировке и логированию"
+	@echo "  make lab8-up      - Поднять стенд ЛР 8 (LAB8_MODE=mock или real)"
+	@echo "  make lab8-e2e     - Проверить интеграцию на поднятом стенде"
+	@echo "  make lab8-load    - Прогнать 500 VU на mock-стенде с метриками в Grafana"
+	@echo "  make lab8-down    - Остановить выбранный стенд ЛР 8"
 
 lab6:
 	python3 scripts/run-lab6.py --output "$(or $(LAB6_OUTPUT),results/lab6)"
+
+lab8-mode:
+	@case "$(LAB8_MODE)" in mock|real) ;; *) echo "LAB8_MODE должен быть mock или real" >&2; exit 2 ;; esac
+
+lab8-up: lab8-mode
+	$(LAB8_PORTS) $(LAB8_COMPOSE) up -d --build
+
+lab8-down: lab8-mode
+	$(LAB8_PORTS) $(LAB8_COMPOSE) stop
+
+lab8-e2e: lab8-mode
+	python3 scripts/lab8-e2e.py "$(LAB8_MODE)" --api "$(LAB8_API_URL)" --wiremock "$(LAB8_WIREMOCK_URL)"
+
+lab8-load: lab8-mode
+	@test "$(LAB8_MODE)" = mock || { echo "Для нагрузки выберите LAB8_MODE=mock" >&2; exit 2; }
+	$(LAB8_PORTS) bash ./scripts/lab8-load.sh
 
 check-lab7:
 	bash scripts/check-lab7.sh

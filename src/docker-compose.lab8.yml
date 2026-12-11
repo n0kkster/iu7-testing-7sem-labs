@@ -1,0 +1,72 @@
+name: analyzer-lab8
+
+services:
+  api:
+    image: analyzer-lab8-api
+    build:
+      context: .
+      dockerfile: Analyzer.Api/Dockerfile
+    configs:
+      - source: lab8-api
+        target: /app/appsettings.json
+    environment:
+      ASPNETCORE_ENVIRONMENT: Testing
+      ConnectionStrings__PGConnection: Host=postgres;Database=analyzer;Username=analyzer;Password=analyzer-lab8
+      Neo4jSettings__Uri: bolt://neo4j:7687
+      Neo4jSettings__User: neo4j
+      Neo4jSettings__Password: analyzer-lab8
+      Jwt__Key: analyzer-lab8-local-signing-key-only-for-isolated-demo
+      Jwt__Issuer: AnalyzerBackend
+      Jwt__Audience: AnalyzerFrontend
+      Jwt__ExpireMinutes: "60"
+      AdminSettings__Password: "AdminSecret123!"
+      GitHub__BaseUrl: https://api.github.com/
+      Serilog__Using__0: Serilog.Sinks.Console
+      Serilog__MinimumLevel__Default: Warning
+      Serilog__WriteTo__0__Name: Console
+    ports:
+      - "127.0.0.1:${LAB8_API_PORT:-1688}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: analyzer
+      POSTGRES_PASSWORD: analyzer-lab8
+      POSTGRES_DB: analyzer
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "analyzer", "-d", "analyzer"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  neo4j:
+    image: neo4j:latest
+    environment:
+      NEO4J_AUTH: neo4j/analyzer-lab8
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes:
+      - neo4j-data:/data
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "analyzer-lab8", "RETURN 1"]
+      interval: 5s
+      timeout: 8s
+      retries: 24
+
+configs:
+  lab8-api:
+    content: "{}"
+
+volumes:
+  postgres-data:
+  neo4j-data:

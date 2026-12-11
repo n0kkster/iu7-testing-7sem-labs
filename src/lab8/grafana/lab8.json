@@ -1,0 +1,103 @@
+{
+  "uid": "analyzer-lab8",
+  "title": "ЛР 8 · FaultAnalyzer и GitHub Releases",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Прогон k6",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+        "query": "label_values(k6_vus, testid)",
+        "refresh": 1,
+        "sort": 4
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Активные VU",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "k6_vus{testid=\"$run\"}", "range": true, "instant": false, "legendFormat": "Активные VU" }
+      ],
+      "fieldConfig": { "defaults": { "min": 0 } }
+    },
+    {
+      "id": 2,
+      "title": "Запросы к FaultAnalyzer",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(k6_http_reqs_total{testid=\"$run\"}[1m]))", "range": true, "instant": false, "legendFormat": "Все запросы" },
+        { "refId": "B", "expr": "sum(rate(k6_http_reqs_total{testid=\"$run\",name=\"GET /integrations/github/latest-release\"}[1m]))", "range": true, "instant": false, "legendFormat": "Запросы релиза" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 } }
+    },
+    {
+      "id": 3,
+      "title": "Запрос релиза · p95",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "1000 * k6_github_release_duration_p95{testid=\"$run\"}", "range": true, "instant": false, "legendFormat": "p95 k6" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms", "min": 0 } }
+    },
+    {
+      "id": 4,
+      "title": "Доля неуспешных запросов",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "(sum(rate(k6_http_reqs_total{testid=\"$run\",expected_response=\"false\"}[1m])) or 0 * sum(rate(k6_http_reqs_total{testid=\"$run\"}[1m]))) / sum(rate(k6_http_reqs_total{testid=\"$run\"}[1m]))", "range": true, "instant": false, "legendFormat": "Все запросы" },
+        { "refId": "B", "expr": "(sum(rate(k6_http_reqs_total{testid=\"$run\",name=\"GET /integrations/github/latest-release\",expected_response=\"false\"}[1m])) or 0 * sum(rate(k6_http_reqs_total{testid=\"$run\",name=\"GET /integrations/github/latest-release\"}[1m]))) / sum(rate(k6_http_reqs_total{testid=\"$run\",name=\"GET /integrations/github/latest-release\"}[1m]))", "range": true, "instant": false, "legendFormat": "Запросы релиза" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } }
+    },
+    {
+      "id": 5,
+      "title": "Успешные запросы по операциям · p95",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 24, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "1000 * max by (name) (k6_http_req_duration_p95{testid=\"$run\",expected_response=\"true\"})", "range": true, "instant": false, "legendFormat": "{{name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms", "min": 0 } }
+    },
+    {
+      "id": 6,
+      "title": "Утилизация CPU процесса API",
+      "description": "100% соответствует одному логическому CPU. Значение усреднено за 30 секунд.",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "100 * sum(rate(dotnet_process_cpu_time_seconds_total{job=\"analyzer-api\"}[30s]))", "range": true, "instant": false, "legendFormat": "CPU API" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0 } }
+    },
+    {
+      "id": 7,
+      "title": "Физическая память процесса API",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "lab8-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "dotnet_process_memory_working_set_bytes{job=\"analyzer-api\"}", "range": true, "instant": false, "legendFormat": "Рабочий набор API" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 } }
+    }
+  ]
+}

@@ -865,6 +865,52 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v2/integrations/github/repos/{owner}/{repo}/latest-release:
+    get:
+      summary: Получить последний стабильный релиз публичного репозитория GitHub
+      operationId: getLatestGitHubRelease
+      tags: [Integrations]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+          example: cli
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+          example: cli
+      responses:
+        '200':
+          description: Последний стабильный релиз
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GitHubRelease'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: Ошибка или некорректный ответ GitHub
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '504':
+          description: Истёк таймаут запроса к GitHub
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -889,6 +935,19 @@ components:
             $ref: '#/components/schemas/ProblemDetails'
 
   schemas:
+    GitHubRelease:
+      type: object
+      required: [tagName, htmlUrl, publishedAt]
+      properties:
+        tagName:
+          type: string
+        htmlUrl:
+          type: string
+          format: uri
+        publishedAt:
+          type: string
+          format: date-time
+
     # --- Component ---
     ComponentType:
       type: string

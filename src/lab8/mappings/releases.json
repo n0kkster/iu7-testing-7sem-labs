@@ -1,0 +1,59 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/repos/cli/cli/releases/latest",
+        "headers": {
+          "Accept": { "equalTo": "application/vnd.github+json" },
+          "User-Agent": { "equalTo": "FaultAnalyzer/1.0" },
+          "X-GitHub-Api-Version": { "equalTo": "2026-03-10" }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "tag_name": "v0.0.0-lab8",
+          "html_url": "https://github.com/cli/cli/releases/tag/v0.0.0-lab8",
+          "published_at": "2025-01-01T00:00:00Z",
+          "draft": false,
+          "prerelease": false
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/repos/lab8/no-release/releases/latest" },
+      "response": {
+        "status": 404,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "message": "Not Found" }
+      }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/repos/lab8/unavailable/releases/latest" },
+      "response": {
+        "status": 503,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "message": "Service Unavailable" }
+      }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/repos/lab8/timeout/releases/latest" },
+      "response": {
+        "status": 200,
+        "fixedDelayMilliseconds": 6500,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "tag_name": "delayed" }
+      }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/repos/lab8/malformed/releases/latest" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "tag_name": "incomplete" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+name: Lab 8 / GitHub Releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [testing_08]
+  pull_request:
+    branches: [main, master]
+    paths:
+      - '.github/workflows/lab8.yml'
+      - 'src/Analyzer.Api/**'
+      - 'src/Analyzer.Infrastructure/**'
+      - 'src/docker-compose.lab8*.yml'
+      - 'src/lab8/**'
+      - 'src/makefile'
+      - 'src/scripts/lab8-*'
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E / ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [mock, real]
+    env:
+      LAB8_MODE: ${{ matrix.mode }}
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the stand
+        run: make lab8-up
+      - name: Run E2E
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/lab8"
+          make lab8-e2e 2>&1 | tee "$RUNNER_TEMP/lab8/e2e.log"
+      - name: Collect diagnostics
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/lab8"
+          compose=(docker compose -p "analyzer-lab8-$LAB8_MODE" -f docker-compose.lab8.yml)
+          if [[ "$LAB8_MODE" == mock ]]; then
+            compose+=(-f docker-compose.lab8.mock.yml)
+          fi
+          "${compose[@]}" ps -a > "$RUNNER_TEMP/lab8/compose-status.log" 2>&1
+          "${compose[@]}" logs --no-color --tail=150 > "$RUNNER_TEMP/lab8/compose.log" 2>&1
+      - name: Upload E2E logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab8-e2e-${{ matrix.mode }}
+          path: ${{ runner.temp }}/lab8
+          if-no-files-found: ignore
+      - name: Stop the stand
+        if: always()
+        run: make lab8-down

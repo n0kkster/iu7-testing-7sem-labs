@@ -2,8 +2,9 @@
 set -e
 
 API_URL="${API_URL:-http://localhost:1666}"
+LOAD_CONTEXT_PATH="${LOAD_CONTEXT_PATH:-results/load_context.json}"
 SUFFIX=$(head /dev/urandom | tr -dc a-z0-9 | head -c 6)
-mkdir -p results
+mkdir -p "$(dirname "$LOAD_CONTEXT_PATH")"
 
 echo "Инициализация тестовых данных для нагрузочного тестирования..."
 
@@ -101,7 +102,7 @@ for i in {0..8}; do
       -d "{\"sourceId\":\"$SRC\",\"targetId\":\"$TGT\",\"severity\":2,\"protocol\":0}" > /dev/null
 done
 
-cat <<EOF > results/load_context.json
+cat <<EOF > "$LOAD_CONTEXT_PATH"
 {
   "apiUrl": "$API_URL",
   "teamId": "$TEAM_ID",
@@ -111,4 +112,4 @@ cat <<EOF > results/load_context.json
 }
 EOF
 
-echo "Данные успешно созданы и экспортированы в results/load_context.json"
+echo "Данные успешно созданы и экспортированы в $LOAD_CONTEXT_PATH"

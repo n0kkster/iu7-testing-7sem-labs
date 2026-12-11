@@ -1,0 +1,50 @@
+services:
+  api:
+    environment:
+      GitHub__BaseUrl: http://wiremock:8080/
+      Observability__RuntimeMetrics: "true"
+    depends_on:
+      wiremock:
+        condition: service_started
+
+  wiremock:
+    image: wiremock/wiremock:3.13.2
+    command: ["--max-request-journal-entries", "1000", "--container-threads", "32"]
+    ports:
+      - "127.0.0.1:${LAB8_WIREMOCK_PORT:-1680}:8080"
+    volumes:
+      - ./lab8/mappings:/home/wiremock/mappings:ro
+
+  prometheus:
+    image: prom/prometheus:latest
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=365d
+      - --web.enable-remote-write-receiver
+    ports:
+      - "127.0.0.1:${LAB8_PROMETHEUS_PORT:-1690}:9090"
+    volumes:
+      - ./lab8/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/lab8.json
+    ports:
+      - "127.0.0.1:${LAB8_GRAFANA_PORT:-3008}:3000"
+    volumes:
+      - ./lab8/grafana/datasource.yml:/etc/grafana/provisioning/datasources/lab8.yml:ro
+      - ./lab8/grafana/dashboard.yml:/etc/grafana/provisioning/dashboards/lab8.yml:ro
+      - ./lab8/grafana/lab8.json:/var/lib/grafana/dashboards/lab8.json:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus-data:
+  grafana-data:

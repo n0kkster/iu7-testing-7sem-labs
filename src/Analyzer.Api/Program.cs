@@ -114,6 +114,7 @@ try
     builder.Services.AddScoped<IJwtProvider, JwtProvider>();
     builder.Services.AddScoped<IEmailProvider, SmtpEmailProvider>();
     builder.Services.AddScoped<IImageProvider, ImageSharpImageProvider>();
+    ConfigureGitHub(builder.Services, builder.Configuration);
 
     builder.Services.AddScoped<IGraphService, GraphService>();
     builder.Services.AddScoped<IAnalysisService, AnalysisService>();
@@ -127,7 +128,8 @@ try
         .AddCheck<PostgresHealthCheck>("Postgres")
         .AddCheck<Neo4jHealthCheck>("Neo4j");
 
-    ConfigureTelemetry(builder.Services, tracingEnabled, lab6Mode is not null);
+    var runtimeMetrics = builder.Configuration.GetValue<bool>("Observability:RuntimeMetrics");
+    ConfigureTelemetry(builder.Services, tracingEnabled, lab6Mode is not null, runtimeMetrics);
 
     // ============================================================================
     // 🔐 4. АУТЕНТИФИКАЦИЯ И БЕЗОПАСНОСТЬ
@@ -279,6 +281,19 @@ public partial class Program
 {
     private const string Lab6MeterName = "Analyzer.Lab6";
 
+    private static void ConfigureGitHub(IServiceCollection services, IConfiguration configuration)
+    {
+        var baseUrl = configuration["GitHub:BaseUrl"] ?? "https://api.github.com/";
+        services.AddHttpClient<GitHubReleaseClient>(client =>
+        {
+            client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+            client.Timeout = TimeSpan.FromSeconds(5);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("FaultAnalyzer/1.0");
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2026-03-10");
+        });
+    }
+
     private static string? GetLab6Mode(IConfiguration configuration, bool tracingEnabled)
     {
         if (!configuration.GetValue<bool>("Observability:Lab6Metrics"))
@@ -307,12 +322,15 @@ public partial class Program
         return logger.CreateLogger();
     }
 
-    private static void ConfigureTelemetry(IServiceCollection services, bool tracingEnabled, bool lab6Metrics)
+    private static void ConfigureTelemetry(IServiceCollection services, bool tracingEnabled, bool lab6Metrics, bool runtimeMetrics)
     {
         var telemetry = services.AddOpenTelemetry()
             .WithMetrics(metrics =>
             {
                 metrics.AddAspNetCoreInstrumentation();
+                if (runtimeMetrics)
+                    metrics.AddMeter("System.Runtime");
+
                 if (lab6Metrics)
                 {
                     metrics.AddMeter(Lab6MeterName);
